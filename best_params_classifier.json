@@ -1,0 +1,23 @@
+{
+  "LogReg(best)": {
+    "clf__C": 0.5,
+    "clf__class_weight": null
+  },
+  "DecisionTree(best)": {
+    "clf__class_weight": "balanced",
+    "clf__max_depth": 10,
+    "clf__min_samples_leaf": 1
+  },
+  "RandomForest(best)": {
+    "clf__class_weight": null,
+    "clf__max_depth": null,
+    "clf__max_features": "sqrt",
+    "clf__min_samples_leaf": 2,
+    "clf__n_estimators": 400
+  },
+  "KNN(best)": {
+    "clf__n_neighbors": 21,
+    "clf__p": 2,
+    "clf__weights": "distance"
+  }
+}
