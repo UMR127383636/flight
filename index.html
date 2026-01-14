@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>航班延误预测</title>
+  <style>
+    :root{
+      --bg:#f5f7ff;
+      --card:#ffffff;
+      --text:#0f172a;
+      --muted:#64748b;
+      --border:#e2e8f0;
+      --shadow: 0 10px 30px rgba(15, 23, 42, .08);
+
+      --low:#16a34a;
+      --med:#f59e0b;
+      --high:#f97316;
+      --vhigh:#ef4444;
+
+      --brand:#2563eb;
+      --brand2:#1d4ed8;
+    }
+    body{ font-family: system-ui,-apple-system,Segoe UI,Arial; background:var(--bg); color:var(--text); padding:22px; }
+    .wrap{ max-width:980px; margin:0 auto; }
+    .card{ background:var(--card); border:1px solid var(--border); border-radius:18px; padding:18px; box-shadow:var(--shadow); }
+    h1{ font-size:22px; margin:0 0 6px 0; letter-spacing:.2px; }
+    .hint{ color:var(--muted); font-weight:650; line-height:1.5; margin-bottom:14px; }
+    .note{ background:#eff6ff; border:1px solid #bfdbfe; color:#0b3b8b; border-radius:14px; padding:12px; font-weight:750; margin:12px 0 16px; }
+    label{ display:block; margin-top:12px; font-weight:850; }
+    .req::after{ content:" *"; color:#ef4444; font-weight:900; margin-left:2px; }
+    select,input{
+      width:100%; padding:12px; border-radius:14px; border:1px solid var(--border);
+      font-weight:750; outline:none; background:#fff;
+    }
+    select:focus,input:focus{ border-color:#93c5fd; box-shadow:0 0 0 4px rgba(37,99,235,.12); }
+    .grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    @media (max-width:760px){ .grid{ grid-template-columns:1fr; } }
+    .small{ color:var(--muted); font-weight:700; margin-top:6px; }
+    .actions{ display:flex; gap:12px; margin-top:14px; flex-wrap:wrap; }
+    button{ border:none; border-radius:14px; padding:12px 16px; font-weight:900; cursor:pointer; }
+    .btn-primary{ background:var(--brand); color:#fff; }
+    .btn-primary:hover{ background:var(--brand2); }
+    .btn-ghost{ background:#0f172a; color:#fff; opacity:.92; }
+
+    #out{ margin-top:16px; display:none; }
+    .result-card{ background:#f1f5ff; border:1px solid #dbeafe; border-radius:16px; padding:14px; }
+    .top-row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .kpi{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .pill{
+      display:inline-flex; align-items:center; gap:8px; padding:10px 12px; border-radius:999px;
+      border:1px solid rgba(15,23,42,.08); background:#fff; font-weight:900;
+    }
+    .badge{
+      display:inline-flex; align-items:center; padding:6px 10px; border-radius:999px;
+      font-weight:900; color:#fff; font-size:13px; letter-spacing:.2px;
+    }
+    .b-low{ background:var(--low); }
+    .b-med{ background:var(--med); }
+    .b-high{ background:var(--high); }
+    .b-vhigh{ background:var(--vhigh); }
+
+    .big{ font-size:28px; font-weight:1000; letter-spacing:.3px; }
+    .bar{ margin-top:10px; height:12px; border-radius:999px; background:rgba(15,23,42,.08); overflow:hidden; }
+    .bar>div{ height:100%; width:0%; border-radius:999px; background:var(--brand); transition:width .35s ease; }
+    .sub{ margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; color:var(--muted); font-weight:800; }
+    .mono{
+      font-family: ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
+      font-weight:850; color:var(--text); background:#fff; border:1px solid rgba(15,23,42,.08);
+      padding:8px 10px; border-radius:12px;
+    }
+    .err{ background:#fff1f2; border:1px solid #fecdd3; color:#9f1239; border-radius:14px; padding:12px; font-weight:850; white-space:pre-wrap; }
+
+    .toggle{
+      display:flex; gap:10px; align-items:center; background:#fff;
+      border:1px solid rgba(15,23,42,.08); border-radius:14px; padding:10px 12px; font-weight:900;
+      margin-top: 10px;
+    }
+    .toggle input{ width:auto; }
+  </style>
+</head>
+
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>航班延误预测</h1>
+    <div class="hint">请填写航空信息，并点击预测。</div>
+
+    <div class="note">
+本模型基于所提供的数据进行训练，因此当输入的航线在训练数据中出现过时，预测通常更准确；同时也支持“全组合模式”。
+    </div>
+
+    <div class="toggle">
+      <input id="fullMode" type="checkbox"/>
+      <label for="fullMode" style="margin:0;font-weight:900;">所有航线与公司组合模式</label>
+    </div>
+
+    <div class="grid">
+      <div>
+        <label class="req">航空公司 Airline</label>
+        <select id="airline"></select>
+      </div>
+      <div>
+        <label class="req">星期 DayOfWeek（1-7）</label>
+        <input id="dow" type="number" value="1" min="1" max="7"/>
+      </div>
+
+      <div>
+        <label class="req">出发机场 AirportFrom</label>
+        <select id="from"></select>
+      </div>
+      <div>
+        <label class="req">到达机场 AirportTo</label>
+        <select id="to"></select>
+      </div>
+
+      <div>
+        <label class="req">飞行时长 Length（分钟）</label>
+        <input id="len" type="number" value="120" min="10"/>
+      </div>
+
+      <div>
+        <label class="req">起飞时间段</label>
+        <select id="depBin">
+          <option value="上午">上午</option>
+          <option value="下午" selected>下午</option>
+          <option value="晚上">晚上</option>
+        </select>
+        <div class="small"></div>
+      </div>
+
+      <div>
+        <label class="req">到达时间段</label>
+        <select id="arrBin">
+          <option value="上午">上午</option>
+          <option value="下午" selected>下午</option>
+          <option value="晚上">晚上</option>
+        </select>
+      </div>
+
+      <div>
+        <label>API 地址</label>
+        <input id="api" type="text" value="http://127.0.0.1:8000"/>
+        <div class="small">如果你换端口/部署到服务器，改这里</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn-primary" id="btn">预测延误概率</button>
+      <button class="btn-ghost" id="reload">重新加载下拉</button>
+    </div>
+
+    <div id="out"></div>
+  </div>
+</div>
+
+<script>
+let constraints = null;
+let allLists = null;
+let timebinMode = null;
+
+function setOptions(sel, arr){
+  sel.innerHTML = arr.map(v => `<option value="${v}">${v}</option>`).join("");
+}
+
+function riskBadgeClass(level){
+  const s = String(level || "").toLowerCase();
+  // 兼容更细标签
+  if (["verylow","low"].includes(s)) return "b-low";
+  if (["medium","medhigh"].includes(s)) return "b-med";
+  if (["high"].includes(s)) return "b-high";
+  return "b-vhigh"; // VeryHigh / Severe / Extreme / Unknown
+}
+
+function showError(msg, extraObj){
+  const out = document.getElementById("out");
+  out.style.display="block";
+  out.innerHTML = `<div class="err">请求失败\n${msg}\n\n${extraObj ? JSON.stringify(extraObj, null, 2) : ""}</div>`;
+}
+
+async function init(){
+  const API = document.getElementById("api").value.trim();
+  const res = await fetch(API + "/options");
+  if(!res.ok) throw new Error("无法拉取 /options：请确认后端已运行且 API 地址正确");
+
+  const data = await res.json();
+
+  // ✅ 关键修复：真正联动字典在 data.constraints，不是整个 data
+  constraints = data.constraints;
+  allLists = data.all;
+  timebinMode = data.timebin_mode;
+
+  // 默认：联动模式用 constraints 的 key；全量模式用 all.airlines
+  refreshAirlines();
+
+  document.getElementById("airline").addEventListener("change", refreshFrom);
+  document.getElementById("from").addEventListener("change", refreshTo);
+  document.getElementById("fullMode").addEventListener("change", ()=>{
+    refreshAirlines();
+    refreshFrom();
+  });
+
+  refreshFrom();
+}
+
+function refreshAirlines(){
+  const full = document.getElementById("fullMode").checked;
+  const airlineSel = document.getElementById("airline");
+
+  let airlines = [];
+  if(full && allLists && Array.isArray(allLists.airlines) && allLists.airlines.length){
+    airlines = allLists.airlines.slice();
+  }else{
+    airlines = Object.keys(constraints || {});
+  }
+  airlines.sort();
+  setOptions(airlineSel, airlines);
+}
+
+function refreshFrom(){
+  const full = document.getElementById("fullMode").checked;
+  const a = document.getElementById("airline").value;
+  const fromSel = document.getElementById("from");
+
+  let froms = [];
+  if(full && allLists && Array.isArray(allLists.airports) && allLists.airports.length){
+    froms = allLists.airports.slice();
+  }else{
+    froms = Object.keys((constraints && constraints[a]) || {});
+  }
+  froms.sort();
+  setOptions(fromSel, froms);
+
+  refreshTo();
+}
+
+function refreshTo(){
+  const full = document.getElementById("fullMode").checked;
+  const a = document.getElementById("airline").value;
+  const f = document.getElementById("from").value;
+  const toSel = document.getElementById("to");
+
+  let tos = [];
+  if(full && allLists && Array.isArray(allLists.airports) && allLists.airports.length){
+    tos = allLists.airports.slice();
+  }else{
+    tos = (constraints && constraints[a] && constraints[a][f]) ? constraints[a][f] : [];
+  }
+  tos.sort();
+  setOptions(toSel, tos);
+}
+
+async function predict(){
+  const API = document.getElementById("api").value.trim();
+
+  const body = {
+    Airline: document.getElementById("airline").value,
+    AirportFrom: document.getElementById("from").value,
+    AirportTo: document.getElementById("to").value,
+    DayOfWeek: Number(document.getElementById("dow").value),
+    Length: Number(document.getElementById("len").value),
+
+    // ✅ 用时间段（上午/下午/晚上）给后端，后端会自动转换成模型需要的类型
+    DepBin: document.getElementById("depBin").value,
+    ArrBin: document.getElementById("arrBin").value
+  };
+
+  let r;
+  try{
+    r = await fetch(API + "/predict", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body)
+    });
+  }catch(e){
+    showError("浏览器无法连接到后端（Failed to fetch）。", {request: body, error: String(e)});
+    return;
+  }
+
+  if(!r.ok){
+    const txt = await r.text();
+    showError("后端返回错误（HTTP " + r.status + "）", {request: body, raw: txt});
+    return;
+  }
+
+  const data = await r.json();
+
+  const probPct = Number(data.delay_probability_percent ?? (Number(data.delay_probability)*100)).toFixed(2);
+  const level = data.risk_level ?? "--";
+  const disc = data.discount_percent ?? 0;
+
+  const out = document.getElementById("out");
+  out.style.display="block";
+
+  // ✅ 结果里把“模型是否真的用了时间列”也展示出来（不再靠猜）
+  const timeUse = data.expected_has_time_cols || {};
+
+  out.innerHTML = `
+    <div class="result-card">
+      <div class="top-row">
+        <div class="kpi">
+          <div class="pill"><span>延误概率</span><span class="big">${probPct}%</span></div>
+          <div class="pill"><span>风险等级</span><span class="badge ${riskBadgeClass(level)}">${level}</span></div>
+          <div class="pill"><span>折扣建议</span><span class="big">${disc}%</span></div>
+        </div>
+      </div>
+
+      <div class="bar"><div style="width:${Math.max(0, Math.min(100, Number(probPct)))}%"></div></div>
+
+      <div class="sub">
+        <span>起飞时间段：</span><span class="mono">${body.DepBin}</span>
+        <span>到达时间段：</span><span class="mono">${body.ArrBin}</span>
+        <span>（后端实际送进模型的值：Dep=${String(data.dep_bin_value_sent)} / Arr=${String(data.arr_bin_value_sent)}）</span>
+      </div>
+
+      <div class="sub">
+        <span>模型是否用到时间列：</span>
+        <span class="mono">DepTime=${timeUse.DepTime_in_expected}</span>
+        <span class="mono">ArrTime=${timeUse.ArrTime_in_expected}</span>
+        <span class="mono">起飞离散化=${timeUse.dep_bin_in_expected}</span>
+        <span class="mono">到达离散化=${timeUse.arr_bin_in_expected}</span>
+      </div>
+
+      <div class="sub">
+        <span class="small">如果这些都是 false：说明你训练出来的模型根本没把时间列作为输入，所以你怎么改时间都不会变 —— 那只能回到训练代码把时间列加进去再训练。</span>
+      </div>
+    </div>
+  `;
+}
+
+document.getElementById("btn").addEventListener("click", predict);
+document.getElementById("reload").addEventListener("click", async ()=>{
+  try{
+    await init();
+    const out = document.getElementById("out");
+    out.style.display="block";
+    out.innerHTML = `<div class="result-card" style="background:#ecfeff;border-color:#a5f3fc">
+      <div class="pill" style="border:none;background:#fff"><b>下拉已重新加载</b></div>
+    </div>`;
+  }catch(e){
+    showError("重新加载失败", {error: String(e)});
+  }
+});
+
+init().catch(e => showError("初始化失败：请确认后端在运行，且 /options 可访问。", {error: String(e)}));
+</script>
+</body>
+</html>
